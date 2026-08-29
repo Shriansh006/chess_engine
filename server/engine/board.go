@@ -35,6 +35,7 @@ type Undo struct {
 	Halfmove int
 	Captured byte
 	EPCapSq  int
+	Hash     uint64 // position hash before the move
 }
 
 // Position is a mailbox chess position.
@@ -45,6 +46,9 @@ type Position struct {
 	EP       int // en passant target square, -1 if none
 	Halfmove int
 	Fullmove int
+
+	hash uint64    // incrementally-maintained Zobrist hash of this position
+	hist []uint64  // hashes of positions since game start (for repetition)
 }
 
 // NewPosition returns the position described by fen.
@@ -125,6 +129,8 @@ func (p *Position) LoadFEN(fen string) error {
 			return fmt.Errorf("invalid FEN %q: bad fullmove number", fen)
 		}
 	}
+	p.hash = p.ComputeHash()
+	p.hist = p.hist[:0]
 	return nil
 }
 

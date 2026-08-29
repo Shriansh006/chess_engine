@@ -299,11 +299,13 @@ func (p *Position) MakeMove(m Move) Undo {
 		Halfmove: p.Halfmove,
 		Captured: m.Captured,
 		EPCapSq:  -1,
+		Hash:     p.hash,
 	}
 	if m.EP {
 		undo.EPCapSq = m.EPCapSq
 	}
 	us := p.Side
+	p.hist = append(p.hist, p.hash) // current position becomes an ancestor
 
 	p.Board[m.From] = 0
 	if m.EP {
@@ -357,6 +359,42 @@ func (p *Position) MakeMove(m Move) Undo {
 		p.Fullmove++
 	}
 	p.Side = 1 - us
+
+	// incrementally update the Zobrist hash from the pre-move hash
+	h := undo.Hash
+	h ^= zob.ps[pieceIdx(m.Piece)][m.From]
+	if m.EP {
+		h ^= zob.ps[pieceIdx(undo.Captured)][m.EPCapSq]
+	} else if undo.Captured != 0 {
+		h ^= zob.ps[pieceIdx(undo.Captured)][m.To]
+	}
+	h ^= zob.ps[pieceIdx(placed)][m.To]
+	if m.Castle == 'K' {
+		crank := 7
+		if us == Black {
+			crank = 0
+		}
+		h ^= zob.ps[pieceIdx(rookFor(us))][crank*8+7]
+		h ^= zob.ps[pieceIdx(rookFor(us))][crank*8+5]
+	} else if m.Castle == 'Q' {
+		crank := 7
+		if us == Black {
+			crank = 0
+		}
+		h ^= zob.ps[pieceIdx(rookFor(us))][crank*8+0]
+		h ^= zob.ps[pieceIdx(rookFor(us))][crank*8+3]
+	}
+	h ^= zob.castling[castlingMask(undo.Castling)]
+	h ^= zob.castling[castlingMask(p.Castling)]
+	if undo.EP >= 0 {
+		h ^= zob.ep[undo.EP%8]
+	}
+	if p.EP >= 0 {
+		h ^= zob.ep[p.EP%8]
+	}
+	h ^= zob.side
+	p.hash = h
+
 	return undo
 }
 
@@ -370,6 +408,8 @@ func (p *Position) UnmakeMove(m Move, undo Undo) {
 	p.Castling = undo.Castling
 	p.EP = undo.EP
 	p.Halfmove = undo.Halfmove
+	p.hash = undo.Hash
+	p.hist = p.hist[:len(p.hist)-1] // pop the ancestor hash this move pushed
 
 	p.Board[m.From] = m.Piece
 	p.Board[m.To] = 0

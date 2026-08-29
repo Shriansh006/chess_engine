@@ -15,16 +15,96 @@ func mustPos(t *testing.T, fen string) *Position {
 	return p
 }
 
+// diverseFENs covers castling variants, en-passant squares, promotions,
+// black-to-move, endgames, and odd clocks — the Phase-1 round-trip gate.
+var diverseFENs = []string{
+	StartFEN,
+	"r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", // kiwipete
+	"8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",                          // en-passant discovered check
+	"r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",   // promotions/underpromotion
+	"rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",          // pinned bishop, KQ rights
+	"r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+	"r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3", // black knight developed
+	"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1",                                  // K+P endgame
+	"8/8/8/8/8/5k2/8/4K3 w - - 0 1",                                    // bare kings
+	"8/5p2/8/8/8/8/7K/4k3 w - - 0 1",                                   // K+p
+	"6k1/8/5K2/8/8/8/8/6Q1 b - - 0 1",                                  // K+Q, black to move
+	"2k5/8/8/8/8/8/4B3/4K2B w - - 0 1",                                 // bishop pair endgame
+	"7k/8/8/8/8/8/4N3/4K2N w - - 0 1",                                  // two knights
+	"8/3p4/8/8/8/8/4P3/4K3 b - - 3 12",                                 // black to move, clocks
+	"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1",         // start, black to move
+	"4k3/8/8/8/8/8/8/4K2R w K - 0 1",                                   // kingside only
+	"4k3/8/8/8/8/8/8/R3K3 w Q - 0 1",                                   // queenside only
+	"4k3/8/8/8/8/8/8/R3K2R b KQ - 0 1",                                 // white both, black to move
+	"4k3/8/8/8/8/8/8/4K2R w Kq - 0 1",                                  // white K + black q rights
+	"rnbqkbnr/ppp1pppp/8/3p4/3PP3/8/PPP2PPP/RNBQKBNR b KQkq e3 0 2",    // ep target e3
+	"rnbqkbnr/ppp1p1pp/8/3p1p2/3P4/2N5/PPP1PPPP/R1BQKBNR w KQkq f6 0 4",// ep target f6
+	"8/8/8/2k5/8/4K3/8/8 w - - 0 1",                                    // kings center
+	"8/8/4k3/8/8/3K4/8/8 b - - 99 80",                                  // high clocks
+	"8/8/8/8/8/8/5PPP/6K1 w - - 0 1",                                   // triple pawns
+}
+
 func TestFENRoundTrip(t *testing.T) {
-	fens := []string{
-		StartFEN,
-		"r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
-		"rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
-		"8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 b - - 3 42",
+	if len(diverseFENs) < 20 {
+		t.Fatalf("need 20+ diverse FENs, have %d", len(diverseFENs))
 	}
-	for _, fen := range fens {
-		if got := mustPos(t, fen).ToFEN(); got != fen {
+	for _, fen := range diverseFENs {
+		p := mustPos(t, fen)
+		if got := p.ToFEN(); got != fen {
 			t.Errorf("round-trip: got %q want %q", got, fen)
+		}
+	}
+}
+
+func TestZobristHash(t *testing.T) {
+	for _, fen := range diverseFENs {
+		p := mustPos(t, fen)
+		if p.Hash() != p.ComputeHash() {
+			t.Errorf("incremental hash != from-scratch for %q", fen)
+		}
+	}
+}
+
+// TestMakeUnmakeBitExact: make/unmake must restore the position bit-exactly
+// (FEN, Zobrist hash, and repetition history) after random move sequences,
+// and the incremental hash must match a from-scratch recompute at every step.
+func TestMakeUnmakeBitExact(t *testing.T) {
+	rng := rand.New(rand.NewSource(12345))
+	for g := 0; g < 200; g++ {
+		p := mustPos(t, StartFEN)
+		for ply := 0; ply < 120; ply++ {
+			moves := p.LegalMoves()
+			if len(moves) == 0 {
+				break
+			}
+			beforeFEN := p.ToFEN()
+			beforeHash := p.Hash()
+			beforeHist := len(p.hist)
+			m := moves[rng.Intn(len(moves))]
+
+			undo := p.MakeMove(m)
+			if p.InCheck(1-p.Side) {
+				t.Fatalf("mover left in check after %v (fen %s)", m, beforeFEN)
+			}
+			if p.Hash() != p.ComputeHash() {
+				t.Fatalf("hash mismatch after make %v: inc=%x compute=%x", m, p.Hash(), p.ComputeHash())
+			}
+
+			p.UnmakeMove(m, undo)
+			if got := p.ToFEN(); got != beforeFEN {
+				t.Fatalf("unmake fen mismatch: got %q want %q (move %v)", got, beforeFEN, m)
+			}
+			if p.Hash() != beforeHash {
+				t.Fatalf("unmake hash mismatch: got %x want %x (move %v)", p.Hash(), beforeHash, m)
+			}
+			if len(p.hist) != beforeHist {
+				t.Fatalf("unmake hist mismatch: got %d want %d (move %v)", len(p.hist), beforeHist, m)
+			}
+			if p.Hash() != p.ComputeHash() {
+				t.Fatalf("hash != from-scratch after unmake (move %v)", m)
+			}
+
+			p.MakeMove(m)
 		}
 	}
 }
@@ -52,28 +132,72 @@ func TestPerft(t *testing.T) {
 	}
 }
 
-func TestMakeUnmakeIntegrity(t *testing.T) {
-	rng := rand.New(rand.NewSource(12345))
-	for g := 0; g < 200; g++ {
-		p := mustPos(t, StartFEN)
-		for ply := 0; ply < 120; ply++ {
-			moves := p.LegalMoves()
-			if len(moves) == 0 {
-				break
-			}
-			before := p.ToFEN()
-			m := moves[rng.Intn(len(moves))]
-			undo := p.MakeMove(m)
-			if p.InCheck(1 - p.Side) {
-				t.Fatalf("mover left in check after %v (fen %s)", m, before)
-			}
-			p.UnmakeMove(m, undo)
-			if got := p.ToFEN(); got != before {
-				t.Fatalf("unmake mismatch: got %q want %q (move %v)", got, before, m)
+// TestRepetitionDetection: the starting position must be flagged once it
+// recurs, i.e. after 1.Nf3 Nf6 2.Ng1 Ng8. A capture breaks the chain.
+func TestRepetitionDetection(t *testing.T) {
+	apply := func(p *Position, ucis ...string) {
+		t.Helper()
+		for _, u := range ucis {
+			m, ok := findUCI(p, u)
+			if !ok {
+				t.Fatalf("move %s not legal in %s", u, p.ToFEN())
 			}
 			p.MakeMove(m)
 		}
 	}
+
+	t.Run("flags start after Nf3 Nf6 Ng1 Ng8", func(t *testing.T) {
+		p := mustPos(t, StartFEN)
+		if p.IsRepetition() {
+			t.Fatal("fresh position must not be a repetition")
+		}
+		apply(p, "g1f3", "g8f6", "f3g1", "f6g8")
+		if !p.IsRepetition() {
+			t.Fatalf("expected repetition after knight shuffle, fen=%s", p.ToFEN())
+		}
+	})
+
+	t.Run("recurring rook shuffle", func(t *testing.T) {
+		// Rh4-h5 Kg7 Rh4 Kg8 → the start position recurs (white to move again)
+		p := mustPos(t, "6k1/8/8/8/7R/8/8/K7 w - - 0 1")
+		apply(p, "h4h5", "g8g7", "h5h4", "g7g8")
+		if !p.IsRepetition() {
+			t.Fatalf("expected repetition after Rh5 Kg7 Rh4 Kg8, fen=%s", p.ToFEN())
+		}
+	})
+
+	t.Run("pawn move resets the window", func(t *testing.T) {
+		p := mustPos(t, StartFEN)
+		apply(p, "g1f3", "g8f6", "f3g1", "f6g8") // start recurs → flagged
+		if !p.IsRepetition() {
+			t.Fatalf("expected repetition before pawn move, fen=%s", p.ToFEN())
+		}
+		apply(p, "e2e4") // white pawn move is irreversible → resets the window
+		if p.IsRepetition() {
+			t.Fatalf("pawn move must reset repetition, fen=%s", p.ToFEN())
+		}
+	})
+
+	t.Run("capture resets the window", func(t *testing.T) {
+		// Ra2 shuffle: 1.Ra6 Kg8 2.Ra2 Kh8 → start recurs (white to move)
+		p := mustPos(t, "7k/8/8/8/8/8/R6p/K7 w - - 0 1")
+		apply(p, "a2a6", "h8g8", "a6a2", "g8h8")
+		if !p.IsRepetition() {
+			t.Fatalf("expected repetition after rook shuffle, fen=%s", p.ToFEN())
+		}
+		apply(p, "a2h2") // Rxh2 capture → irreversible → resets the window
+		if p.IsRepetition() {
+			t.Fatalf("capture must reset repetition, fen=%s", p.ToFEN())
+		}
+	})
+
+	t.Run("one occurrence is not a repetition", func(t *testing.T) {
+		p := mustPos(t, StartFEN)
+		apply(p, "g1f3", "g8f6") // start only occurs once (no return)
+		if p.IsRepetition() {
+			t.Fatalf("no repetition expected, fen=%s", p.ToFEN())
+		}
+	})
 }
 
 func TestGameStatus(t *testing.T) {
