@@ -1,0 +1,15 @@
+# Go build artifacts
+server/izana-server
+server/izana
+*.exe
+
+# secrets — NEVER commit tokens
+.env
+.env.*
+!.env.example
+lichess/config.yml
+*.token
+
+# OS junk
+.DS_Store
+node_modules/

@@ -1,0 +1,91 @@
+# izana — lichess-bot configuration template.
+#
+# HOW TO USE
+#   1. Create a FRESH lichess account (must have 0 games played).
+#   2. Create a personal token with ONLY the "Play games with the bot API"
+#      (bot:play) scope: https://lichess.org/account/oauth/token/create?scopes[]=bot:play
+#      Save it immediately — it is shown only once.
+#   3. Put it in the repo-root `.env` file (gitignored):
+#        LICHESS_BOT_TOKEN="your-token"
+#      lichess-bot reads $LICHESS_BOT_TOKEN and it overrides the `token` below.
+#   4. Upgrade the account to a BOT account once (IRREVERSIBLE):
+#        ./lichess/bot.sh --upgrade
+#
+# WARNING: upgrading to a bot account is IRREVERSIBLE.
+
+token: ""                        # fallback if $LICHESS_BOT_TOKEN / .env are unset.
+url: "https://lichess.org/"      # Lichess base URL.
+
+engine:
+  dir: "engines/"                # Where the izana binary lives (relative to lichess-bot/).
+  name: "izana"                  # Binary name (see lichess/run.sh — it builds this).
+  protocol: "uci"
+  ponder: false                  # izana does not implement ponder yet.
+  debug: false
+
+  draw_or_resign:
+    resign_enabled: false
+    offer_draw_enabled: false
+
+  uci_options: {}                # izana has no UCI options yet.
+  engine_options:                # launch as a UCI engine explicitly
+    uci: null
+
+abort_time: 30
+fake_think_time: false
+move_overhead: 1000              # ms of network latency to reserve per move.
+
+correspondence:                 # "vs AI" games should reply fast, not take 60s
+  move_time: 10
+  checkin_period: 300
+  disconnect_time: 150
+
+challenge:
+  concurrency: 2              # calibration games run even alongside a stray game
+  accept_bot: true
+  only_bot: true
+  max_increment: 30
+  max_base: 1800
+  variants:
+    - standard
+  time_controls:                 # Bots may not play ultraBullet.
+    - bullet
+    - blitz
+    - rapid
+    - classical
+  modes:
+    - casual
+    - rated
+  allow_list:                    # ONLY these bots may challenge us (edit freely)
+    - SF_Bot1nok
+    - Bot1nokk
+    - bot1e
+    - RaspFish
+    - ToromBot
+    - maia5
+    - maia9
+    - Demolito_L4
+    - jangine
+    - Goldfish-Engine
+
+# Auto-calibration: repeatedly challenge online bots near our rating.
+# After ~20-30 rated games Lichess publishes a per-speed rating = bot's Elo.
+matchmaking:
+  allow_matchmaking: true        # Challenge other bots automatically.
+  allow_during_games: false
+  challenge_variant: "standard"
+  challenge_timeout: 1           # Challenge a new bot after being idle 1 minute.
+  challenge_initial_time:        # 3+2 blitz games.
+    - 180
+  challenge_increment:
+    - 2
+  opponent_min_rating: 800       # Only challenge bots in this rating band.
+  opponent_max_rating: 2400
+  rating_preference: "none"      # "none" lets the rating band do the work.
+  challenge_mode: "rated"        # Rated games → real Elo movement.
+
+greeting:
+  hello: "Hi! I'm {me}. Good luck!"
+  goodbye: "Good game!"
+
+pgn_directory: "game_records"    # Saves every game — useful for post-analysis.

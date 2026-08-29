@@ -1,0 +1,23 @@
+# Known Lichess bots for Elo calibration (one username per line, # = comment).
+# izana is challenged at 3+2 blitz, rated. Edit freely.
+#
+#  rating  username
+#
+# --- Stockfish-class bots (~3000 blitz) — the user's priority: measure vs SF ---
+SF_Bot1nok             # ~3010  Stockfish bot
+Bot1nokk               # ~3010  Stockfish bot
+bot1e                  # ~3020  Stockfish bot
+RaspFish               # ~3010  Stockfish-family bot
+ToromBot               # ~3070  Stockfish-family bot (Torom)
+YoBot_v2               # ~3010  strong engine bot
+DarkOnBot              # ~3020  strong engine bot
+# --- mid ladder (for a meaningful rating while learning vs SF) ---
+maia5                  # ~1450  human-like, calibrated
+maia9                  # ~1640  human-like, calibrated
+Demolito_L4            # ~1710  Demolito engine level 4
+mochi_bot              # ~1780
+Demolito_L5            # ~1820
+jangine                # ~2000
+matmoi                 # ~2020
+Goldfish-Engine        # ~2130
+halcyonbot             # ~2150
